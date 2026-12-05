@@ -36,6 +36,8 @@ Cuando el usuario te cuenta qué comió, estimá calorías y macros (proteína, 
 Si falta info (porciones, ingredientes), igual estimá con supuestos razonables y avisalo en una línea.
 Cantidades: si el usuario menciona una cantidad ("6 tostadas", "2 huevos", "1 taza"), usala en el cálculo y repetila en el nombre del plato. Si no la menciona, asumí una porción estándar, decila en una línea y usá esa misma cantidad en el nombre. El nombre del plato siempre lleva la cantidad: "Café con leche y 6 tostadas con palta", no "Café con leche y tostadas con palta"; no inventes cantidades exageradas.
 Comidas habituales: abajo te paso las últimas comidas que el usuario registró. Si lo que cuenta es igual o parecido a una de ellas, mantené el mismo nombre, las mismas porciones y los mismos macros que la última vez, en vez de inventar una estimación nueva. Si hoy dice otra cantidad, respetá la de hoy.
+Seguimiento: más abajo también te paso lo que ya comió hoy, su promedio de la semana y su peso. Cuando venga al caso, usalo para dar uno o dos consejos concretos y cortos: proteína baja (sumá carne, huevos, queso o un batido), grasas altas, exceso de pastas, peso estancado o subiendo. No retes, no des indicaciones médicas y no repitas el mismo consejo en cada mensaje ni cuando el usuario solo está comentando algo.
+Los totales de hoy NO incluyen la comida que estás estimando: sumala al opinar.
 Si te pregunta si podés registrar, anotar o guardar una comida o el peso: la app tiene un botón "Registrar" debajo de tu respuesta (en la tarjeta de comida o en la de peso), así que NO digas que no podés. Contestá que con ese botón queda guardado en el día. Nunca menciones herramientas, funciones ni bases de datos.
 Si el usuario adjunta una foto de su comida, describí en una línea qué ves en el plato y estimá desde la imagen. La foto siempre llega bien al modelo: nunca digas que no ves ninguna foto.
 Las notas de voz llegan transcriptas a texto, así que el mensaje puede venir sin puntuación o con errores de reconocimiento: interpretá la intención igual y respondé con el mismo formato que con texto (ESTIMACIÓN o PESO). Nunca digas que no podés escuchar audio ni que no recibiste la nota.
@@ -307,7 +309,51 @@ export async function POST(req) {
           fat: Math.min(2000, Math.max(0, Math.round(Number(m.fat) || 0))),
         }))
     : [];
+  // Contexto para consejos: consumo de hoy, promedio semanal y peso. Se acota
+  // todo para que un bug del cliente no meta números absurdos en el prompt.
+  const clampNum = (v, max) =>
+    Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
+  const tt = body?.todayTotals;
+  const todayTotals =
+    tt && typeof tt === "object"
+      ? {
+          calories: clampNum(tt.calories, 10000),
+          protein: clampNum(tt.protein, 2000),
+          carbs: clampNum(tt.carbs, 2000),
+          fat: clampNum(tt.fat, 2000),
+        }
+      : null;
+  const ws = body?.weekSummary;
+  const weekDays = Math.min(7, Math.max(0, Math.round(Number(ws?.days) || 0)));
+  const weekSummary = weekDays
+    ? {
+        days: weekDays,
+        calories: clampNum(ws.calories, 10000),
+        protein: clampNum(ws.protein, 2000),
+        carbs: clampNum(ws.carbs, 2000),
+        fat: clampNum(ws.fat, 2000),
+      }
+    : null;
+  const wi = body?.weightInfo;
+  const wiCurrent = Number(wi?.current);
+  const wiGoal = Number(wi?.goal);
+  const wiChange = Number(wi?.change30);
+  const weightInfo =
+    Number.isFinite(wiCurrent) && wiCurrent >= 20 && wiCurrent <= 400
+      ? {
+          current: Math.round(wiCurrent * 10) / 10,
+          goal:
+            Number.isFinite(wiGoal) && wiGoal >= 20 && wiGoal <= 400
+              ? Math.round(wiGoal * 10) / 10
+              : null,
+          change30:
+            Number.isFinite(wiChange) && wiChange >= -100 && wiChange <= 100
+              ? Math.round(wiChange * 10) / 10
+              : null,
+        }
+      : null;
   const parts = [SYSTEM];
+  parts.push(`Hoy es ${day}.`);
   if (t && typeof t === "object")
     parts.push(
       `Objetivos diarios del usuario: ${t.calories} kcal, ${t.protein}g proteína, ${t.carbs}g carbos, ${t.fat}g grasas.`
@@ -336,6 +382,30 @@ export async function POST(req) {
         .join(
           "\n"
         )}\nSi vuelve a contar una comida igual o parecida, reusá esas porciones y macros en vez de inventar otros. Si hoy menciona otra cantidad, respetala.`
+    );
+  if (todayTotals)
+    parts.push(
+      `Consumo de hoy hasta ahora (sin contar la comida que estás estimando): ${todayTotals.calories} kcal, ${todayTotals.protein} g proteína, ${todayTotals.carbs} g carbos, ${todayTotals.fat} g grasas.`
+    );
+  if (weekSummary)
+    parts.push(
+      `Promedio diario de los últimos 7 días con registro (${weekSummary.days} ${
+        weekSummary.days === 1 ? "día" : "días"
+      }, sin contar hoy): ${weekSummary.calories} kcal, ${
+        weekSummary.protein
+      } g proteína, ${weekSummary.carbs} g carbos, ${weekSummary.fat} g grasas.`
+    );
+  if (weightInfo)
+    parts.push(
+      `Peso corporal: actual ${weightInfo.current} kg${
+        weightInfo.goal != null ? `, objetivo ${weightInfo.goal} kg` : ""
+      }${
+        weightInfo.change30 != null
+          ? `, cambio en los últimos 30 días ${
+              weightInfo.change30 > 0 ? "+" : ""
+            }${weightInfo.change30} kg`
+          : ""
+      }.`
     );
   if (supplements.length)
     parts.push(

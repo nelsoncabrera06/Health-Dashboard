@@ -117,7 +117,7 @@ const INITIAL_MSGS = [
   },
 ];
 
-export default function ChatWidget({ targets, userId, isDemo, diets, country, goal, supplements, supplementsOther, creatineToday, creatineDays, proteinScoops, recentMeals, onSaved, mode = "side" }) {
+export default function ChatWidget({ targets, userId, isDemo, diets, country, goal, supplements, supplementsOther, creatineToday, creatineDays, proteinScoops, recentMeals, todayTotals, weekSummary, weightInfo, onSaved, mode = "side" }) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState(INITIAL_MSGS);
   const [input, setInput] = useState("");
@@ -386,6 +386,18 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
                 fat,
               }))
             : undefined,
+          // Contexto para consejos: lo de hoy, el promedio de la semana y el
+          // progreso de peso. El dashboard lo calcula; acá solo viaja.
+          todayTotals: todayTotals
+            ? {
+                calories: todayTotals.calories,
+                protein: todayTotals.protein,
+                carbs: todayTotals.carbs,
+                fat: todayTotals.fat,
+              }
+            : undefined,
+          weekSummary: weekSummary || undefined,
+          weightInfo: weightInfo || undefined,
         }),
       });
       const out = await r.json();

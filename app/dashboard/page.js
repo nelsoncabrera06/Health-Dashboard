@@ -687,6 +687,53 @@ function Dashboard() {
       ? Math.abs(Number(weights[0].weight_kg) - goalWeight).toFixed(1)
       : null;
 
+  // Contexto para el chat: consumo de hoy, promedio de la última semana y
+  // progreso de peso. Son las tres cosas que necesita para dar consejos
+  // ("venís bajo de proteína", "subiste 1,2 kg", etc.).
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const pastWeekStart = new Date(todayStart);
+  pastWeekStart.setDate(pastWeekStart.getDate() - 7);
+  const pastWeekMeals = calMeals.filter((m) => {
+    const t = new Date(m.eaten_at);
+    return t >= pastWeekStart && t < todayStart;
+  });
+  const pastWeekTotals = sumMacros(pastWeekMeals);
+  const pastWeekDays = new Set(
+    pastWeekMeals.map((m) => new Date(m.eaten_at).toDateString())
+  ).size;
+  const weekSummary = pastWeekDays
+    ? {
+        days: pastWeekDays,
+        calories: Math.round(pastWeekTotals.calories / pastWeekDays),
+        protein: Math.round(pastWeekTotals.protein / pastWeekDays),
+        carbs: Math.round(pastWeekTotals.carbs / pastWeekDays),
+        fat: Math.round(pastWeekTotals.fat / pastWeekDays),
+      }
+    : null;
+
+  const latestWeight = weights[0] ? Number(weights[0].weight_kg) : null;
+  const monthStart = new Date(todayStart);
+  monthStart.setDate(monthStart.getDate() - 29);
+  const monthWeights = weights.filter(
+    (w) => new Date(`${w.measured_at}T12:00:00`) >= monthStart
+  );
+  const weightInfo =
+    latestWeight != null
+      ? {
+          current: Math.round(latestWeight * 10) / 10,
+          goal: goalWeight,
+          change30:
+            monthWeights.length >= 2
+              ? Math.round(
+                  (latestWeight -
+                    Number(monthWeights[monthWeights.length - 1].weight_kg)) *
+                    10
+                ) / 10
+              : null,
+        }
+      : null;
+
   const headerName = isViewAs
     ? viewAsUser?.display_name ||
       viewAsUser?.username ||
@@ -1342,6 +1389,9 @@ function Dashboard() {
           creatineDays={creatineDays}
           proteinScoops={proteinScoops}
           recentMeals={recent}
+          todayTotals={totals}
+          weekSummary={weekSummary}
+          weightInfo={weightInfo}
           onSaved={load}
           mode={chatMode}
         />
