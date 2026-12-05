@@ -777,36 +777,6 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
             </div>
           ) : (
             <>
-              <div className="chat-plus-wrap">
-                <button
-                  type="button"
-                  className="chat-plus"
-                  onClick={() => setMenuOpen((v) => !v)}
-                  aria-label="Adjuntar foto"
-                  aria-expanded={menuOpen}
-                  title="Adjuntar foto" 
-                >
-                  ...
-                </button>
-                {menuOpen && (
-                  <div className="chat-attach-menu" role="menu">
-                    {canCamera && (
-                      <button
-                        type="button"
-                        onClick={() => cameraRef.current?.click()}
-                      >
-                        Tomar foto
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => galleryRef.current?.click()}
-                    >
-                      Elegir imagen
-                    </button>
-                  </div>
-                )}
-              </div>
               <button
                 type="button"
                 className="chat-mic-btn"
@@ -848,6 +818,38 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
               >
                 ➤
               </button>
+              {/* Adjuntar va al final, a la derecha del enviar: en mobile es
+                  donde llega el pulgar y las fotos se mandan seguido. */}
+              <div className="chat-plus-wrap">
+                <button
+                  type="button"
+                  className="chat-plus"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  aria-label="Adjuntar foto"
+                  aria-expanded={menuOpen}
+                  title="Adjuntar foto"
+                >
+                  ...
+                </button>
+                {menuOpen && (
+                  <div className="chat-attach-menu" role="menu">
+                    {canCamera && (
+                      <button
+                        type="button"
+                        onClick={() => cameraRef.current?.click()}
+                      >
+                        Tomar foto
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => galleryRef.current?.click()}
+                    >
+                      Elegir imagen
+                    </button>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </form>
