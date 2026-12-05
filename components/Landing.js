@@ -115,6 +115,7 @@ export default function Landing() {
               <a href="#como">Cómo funciona</a>
               <a href="#funciones">Funciones</a>
               <a href="#chat">El chat</a>
+              <Link href="/precios">Precios</Link>
               <a href="#agentes">Para agentes</a>
               <a href="#faq">Preguntas</a>
             </nav>
@@ -146,6 +147,7 @@ export default function Landing() {
             <a href="#como" onClick={closeMenu}>Cómo funciona</a>
             <a href="#funciones" onClick={closeMenu}>Funciones</a>
             <a href="#chat" onClick={closeMenu}>El chat</a>
+            <Link href="/precios" onClick={closeMenu}>Precios</Link>
             <a href="#agentes" onClick={closeMenu}>Para agentes</a>
             <a href="#faq" onClick={closeMenu}>Preguntas</a>
             <button
@@ -1053,6 +1055,7 @@ export default function Landing() {
                   <a href="#como">Cómo funciona</a>
                   <a href="#funciones">Funciones</a>
                   <a href="#chat">El asistente</a>
+                  <Link href="/precios">Precios</Link>
                 </div>
                 <div className="foot-col">
                   <h4>Cuenta</h4>
