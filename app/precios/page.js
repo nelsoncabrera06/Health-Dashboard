@@ -37,7 +37,7 @@ const FAQ = [
   ],
   [
     "¿Cómo se va a pagar?",
-    "En Argentina con Mercado Pago (tarjeta de crédito, débito o dinero en cuenta).",
+    "Transferencia bancaria o Mercado Pago, lo que te resulte más cómodo. Cuando se active el cobro te pasamos los datos y las instrucciones.",
   ],
   [
     "¿Puedo cancelar cuando quiera?",
