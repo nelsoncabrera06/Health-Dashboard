@@ -357,6 +357,41 @@ body:has(.dash)::after {
   cursor: pointer; font-size: 15px; line-height: 1; flex-shrink: 0;
 }
 .meal-del:hover { color: var(--red); border-color: var(--red); }
+/* "Últimas comidas": colapsada 8 filas, expandida hasta 50 con scroll. */
+.meals-expand {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0;
+  background: transparent; border: 0; border-radius: 8px;
+  color: var(--muted); cursor: pointer; flex-shrink: 0;
+}
+.meals-expand:hover,
+.meals-expand:focus-visible {
+  color: var(--text); background: rgba(255, 255, 255, 0.06);
+}
+.meals-tip {
+  position: absolute; top: calc(100% + 6px); right: 0;
+  background: var(--card2); border: 1px solid var(--border);
+  color: var(--text); font-size: 11px; font-weight: 600;
+  padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5); z-index: 60;
+  opacity: 0; visibility: hidden; transform: translateY(-3px);
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s;
+  pointer-events: none;
+}
+.meals-expand:hover .meals-tip,
+.meals-expand:focus-visible .meals-tip {
+  opacity: 1; visibility: visible; transform: translateY(0);
+}
+.meals-list.expanded {
+  max-height: 420px; overflow-y: auto; padding-right: 6px;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+.meals-list.expanded::-webkit-scrollbar { width: 6px; }
+.meals-list.expanded::-webkit-scrollbar-thumb {
+  background: var(--border); border-radius: 999px;
+}
+@media(max-width:700px){ .meals-list.expanded{ max-height: 60vh; } }
 
 /* Confirmación de borrado de una comida: caja chica, no modal grande. */
 .confirm-card { width: min(400px, 100%); }

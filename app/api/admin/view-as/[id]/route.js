@@ -78,7 +78,7 @@ export async function GET(req, { params }) {
         .select(MEAL_FIELDS)
         .eq("user_id", id)
         .order("eaten_at", { ascending: false })
-        .limit(8),
+        .limit(50),
       db
         .from("meals")
         .select("id, calories, protein, carbs, fat, eaten_at")

@@ -117,7 +117,7 @@ const INITIAL_MSGS = [
   },
 ];
 
-export default function ChatWidget({ targets, userId, isDemo, diets, country, goal, supplements, supplementsOther, creatineToday, creatineDays, proteinScoops, onSaved, mode = "side" }) {
+export default function ChatWidget({ targets, userId, isDemo, diets, country, goal, supplements, supplementsOther, creatineToday, creatineDays, proteinScoops, recentMeals, onSaved, mode = "side" }) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState(INITIAL_MSGS);
   const [input, setInput] = useState("");
@@ -375,6 +375,17 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
             creatine_days_7: creatineDays || 0,
             protein_scoops: proteinScoops || 0,
           },
+          // Referencia de comidas habituales: si repite un desayuno, el modelo
+          // reusa los macros de la última vez. Solo los campos que necesita.
+          recentMeals: Array.isArray(recentMeals)
+            ? recentMeals.slice(0, 10).map(({ meal, calories, protein, carbs, fat }) => ({
+                meal,
+                calories,
+                protein,
+                carbs,
+                fat,
+              }))
+            : undefined,
         }),
       });
       const out = await r.json();

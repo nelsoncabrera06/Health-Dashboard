@@ -223,6 +223,41 @@ function MacroCard({
 
 // `/dashboard?viewAs=<id>` usa `useSearchParams`, que en Next necesita un
 // Suspense boundary para el prerender. El fallback es el mismo "Cargando…".
+// Icono discreto de expandir/contraer (estilo maximize-2, flechas en diagonal).
+// `collapse` invierte las flechas hacia adentro para indicar que se cierra.
+function ExpandIcon({ collapse = false }) {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {collapse ? (
+        <g transform="rotate(180 12 12)">
+          <polyline points="4 14 10 14 10 20" />
+          <polyline points="20 10 14 10 14 4" />
+          <line x1="14" y1="10" x2="21" y2="3" />
+          <line x1="3" y1="21" x2="10" y2="14" />
+        </g>
+      ) : (
+        <>
+          <polyline points="9 3 3 3 3 9" />
+          <polyline points="15 21 21 21 21 15" />
+          <line x1="3" y1="3" x2="10" y2="10" />
+          <line x1="21" y1="21" x2="14" y2="14" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export default function DashboardPage() {
   return (
     <Suspense
@@ -253,6 +288,8 @@ function Dashboard() {
   const [profile, setProfile] = useState(null);
   const [todayMeals, setTodayMeals] = useState([]);
   const [recent, setRecent] = useState([]);
+  // "Últimas comidas": colapsada muestra 8, expandida hasta 50 con scroll.
+  const [mealsExpanded, setMealsExpanded] = useState(false);
   const [weekDays, setWeekDays] = useState([]);
   const [workouts, setWorkouts] = useState([]);
   const [calMeals, setCalMeals] = useState([]);
@@ -351,7 +388,7 @@ function Dashboard() {
           getTargets(user.id),
           getProfile(user.id).catch(() => null),
           getTodayMeals(user.id),
-          getRecentMeals(user.id, 8),
+          getRecentMeals(user.id, 50),
           getTodayWorkouts(user.id).catch(() => []),
           getMealsSince(user.id, 90).catch(() => []),
           getRecentWeights(user.id, 365).catch(() => []),
@@ -372,7 +409,7 @@ function Dashboard() {
             localMeals.filter((m) => new Date(m.eaten_at) >= dayStart)
           )
         );
-        setRecent(mergeMeals(rec, localMeals).slice(0, 8));
+        setRecent(mergeMeals(rec, localMeals).slice(0, 50));
         setCalMeals(mergeMeals(weekMeals, localMeals));
         setWeights(mergeWeights(wts, localWeights));
       } else {
@@ -1070,34 +1107,57 @@ function Dashboard() {
 
       <div className="grid-bottom">
         <div className="card">
-          <h2 className="card-title">Últimas comidas</h2>
+          <div className="card-head">
+            <h2 className="card-title">Últimas comidas</h2>
+            {recent.length > 8 && (
+              <button
+                type="button"
+                className="meals-expand"
+                onClick={() => setMealsExpanded((v) => !v)}
+                aria-expanded={mealsExpanded}
+                aria-label={
+                  mealsExpanded
+                    ? "Contraer el historial de comidas"
+                    : "Expandir el historial de comidas"
+                }
+              >
+                <ExpandIcon collapse={mealsExpanded} />
+                <span className="meals-tip" aria-hidden="true">
+                  {mealsExpanded ? "Contraer" : "Expandir"}
+                </span>
+              </button>
+            )}
+          </div>
           {loading && <p className="muted">Cargando…</p>}
           {!loading && !recent.length && (
             <div className="empty-state">Sin comidas registradas</div>
           )}
-          {!loading &&
-            recent.map((m) => (
-              <div className="meal-row" key={m.id}>
-                <div className="meal-time">{fmtEatenAt(m.eaten_at)}</div>
-                <div className="meal-name">
-                  {m.meal}
-                  {(m.source === "supplement" ||
-                    isSupplementName(m.meal)) && (
-                    <span className="meal-tag">Suplemento</span>
+          {!loading && (
+            <div className={mealsExpanded ? "meals-list expanded" : "meals-list"}>
+              {recent.slice(0, mealsExpanded ? 50 : 8).map((m) => (
+                <div className="meal-row" key={m.id}>
+                  <div className="meal-time">{fmtEatenAt(m.eaten_at)}</div>
+                  <div className="meal-name">
+                    {m.meal}
+                    {(m.source === "supplement" ||
+                      isSupplementName(m.meal)) && (
+                      <span className="meal-tag">Suplemento</span>
+                    )}
+                  </div>
+                  <div className="meal-cal">{Math.round(m.calories)} kcal</div>
+                  {!isViewAs && (!isDemo || isLocalId(m.id)) && (
+                    <button
+                      className="meal-del"
+                      onClick={() => setConfirmMeal(m)}
+                      title="Eliminar esta comida"
+                    >
+                      ×
+                    </button>
                   )}
                 </div>
-                <div className="meal-cal">{Math.round(m.calories)} kcal</div>
-                {!isViewAs && (!isDemo || isLocalId(m.id)) && (
-                  <button
-                    className="meal-del"
-                    onClick={() => setConfirmMeal(m)}
-                    title="Eliminar esta comida"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="dash-col">
@@ -1281,6 +1341,7 @@ function Dashboard() {
           creatineToday={creatineToday}
           creatineDays={creatineDays}
           proteinScoops={proteinScoops}
+          recentMeals={recent}
           onSaved={load}
           mode={chatMode}
         />
