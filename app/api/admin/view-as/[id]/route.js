@@ -17,6 +17,7 @@ import {
   rangeBounds,
 } from "../../../../../lib/api/data";
 import { DEFAULT_TARGETS, creatineGrams } from "../../../../../lib/health-core";
+import { effectiveTier } from "../../../../../lib/api/tiers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -131,7 +132,11 @@ export async function GET(req, { params }) {
         username: profile.username,
         display_name: profile.display_name,
         role: profile.role,
-        tier: profile.tier,
+        // El admin ve el plan efectivo (un Pro vencido se ve como Free).
+        tier: effectiveTier(profile),
+        storedTier: profile.tier,
+        tier_expires_at: profile.tier_expires_at,
+        tier_source: profile.tier_source,
         status: profile.status,
         provider: profile.provider,
         created_at: profile.created_at,

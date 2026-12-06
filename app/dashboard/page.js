@@ -41,7 +41,7 @@ import {
   readDemoWeights,
 } from "../../lib/demoSandbox";
 import ChatWidget from "../../components/ChatWidget";
-import { featuresFor } from "../../lib/api/tiers";
+import { effectiveTier, featuresFor, getTierState } from "../../lib/api/tiers";
 import Onboarding from "../../components/Onboarding";
 import ProfileModal from "../../components/ProfileModal";
 
@@ -288,13 +288,29 @@ function Dashboard() {
   const [targets, setTargets] = useState(null);
   const [profile, setProfile] = useState(null);
   // Plan efectivo para el gating de UI. La demo ve el producto completo (Pro)
-  // porque es la vidriera; "Ver como" respeta el tier del usuario mirado.
-  const accessTier = isViewAs
-    ? viewAsUser?.tier || profile?.tier || "free"
-    : isDemo
+  // porque es la vidriera; "Ver como" respeta el plan del usuario mirado. Se
+  // recalcula con el perfil cargado para que un Pro vencido caiga a Free sin
+  // esperar a un nuevo login.
+  const tierSource = isViewAs ? viewAsUser : profile;
+  const accessTier = isDemo
     ? "pro"
+    : tierSource
+    ? effectiveTier(tierSource)
     : user?.tier || "free";
   const features = featuresFor(accessTier);
+  // Aviso de vencimiento en el dashboard: 3 días antes, en gracia o ya caído a
+  // Free. El email de recordatorio es otro paso; esto es el aviso in-app.
+  const planState = tierSource ? getTierState(tierSource) : null;
+  const planWarning =
+    !isDemo && !isViewAs && planState && planState.storedTier !== "free"
+      ? planState.expired
+        ? planState.inGrace
+          ? "grace"
+          : "expired"
+        : planState.daysLeft != null && planState.daysLeft <= 3
+        ? "soon"
+        : null
+      : null;
   // Historial visible: Free ve hasta 30 días (el resto no se borra, solo se
   // oculta). Si el tier cambia en caliente (admin), se vuelve a una ventana
   // válida en vez de dejar un gráfico de 1A que el plan no permite.
@@ -780,11 +796,7 @@ function Dashboard() {
       profile?.username ||
       "usuario"
     : user.displayName || user.username;
-  const headerTier = isViewAs
-    ? viewAsUser?.tier || profile?.tier || "free"
-    : isDemo
-    ? "demo"
-    : user.tier;
+  const headerTier = isDemo ? "demo" : accessTier;
 
   return (
     <main className="dash">
@@ -837,6 +849,7 @@ function Dashboard() {
                   >
                     Mis datos
                   </button>
+                  {!isDemo && <Link href="/billing">Mi plan</Link>}
                   <Link href="/api-keys">API keys</Link>
                   <Link href="/suggestions">Sugerencias</Link>
                   {user?.role === "admin" && <Link href="/admin">Admin</Link>}
@@ -872,6 +885,41 @@ function Dashboard() {
       {isDemo && (
         <div className="demo-banner">
           <b>Estás en la demo.</b> Lo que registres se borra al cerrar sesión. Los datos de ejemplo no se modifican.
+        </div>
+      )}
+
+      {planWarning && (
+        <div className="demo-banner plan-banner">
+          {planWarning === "soon" && (
+            <>
+              <b>
+                Tu plan Pro vence{" "}
+                {planState.daysLeft === 0
+                  ? "hoy"
+                  : `en ${planState.daysLeft} ${
+                      planState.daysLeft === 1 ? "día" : "días"
+                    }`}
+                .
+              </b>{" "}
+              <Link href="/billing">Ver mi plan</Link>
+            </>
+          )}
+          {planWarning === "grace" && (
+            <>
+              <b>Tu Pro venció.</b> Tenés los límites de Pro hasta el{" "}
+              {new Date(planState.graceEndsAt).toLocaleDateString("es-AR", {
+                day: "numeric",
+                month: "long",
+              })}{" "}
+              (días de gracia). <Link href="/billing">Renovar</Link>
+            </>
+          )}
+          {planWarning === "expired" && (
+            <>
+              <b>Tu Pro venció.</b> Pasaste a Free y tus datos siguen guardados.{" "}
+              <Link href="/billing">Ver mi plan</Link>
+            </>
+          )}
         </div>
       )}
 

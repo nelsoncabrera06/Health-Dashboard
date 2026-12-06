@@ -9,6 +9,12 @@
 import { requireAdmin } from "../../../../lib/api/admin";
 import { apiError } from "../../../../lib/api/log";
 import { serviceClient } from "../../../../lib/api/service";
+import {
+  DEFAULT_TZ,
+  dateInTz,
+  dayBounds,
+  isDate,
+} from "../../../../lib/api/data";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,9 +24,21 @@ const NO_STORE = { "Cache-Control": "no-store" };
 const ROLES = ["user", "admin", "demo"];
 const TIERS = ["free", "pro", "premium"];
 const STATUSES = ["active", "trial", "canceled"];
+const TIER_SOURCES = ["manual", "founder", "mercadopago"];
 
 const FIELDS =
-  "id, email, username, display_name, role, tier, status, created_at";
+  "id, email, username, display_name, role, tier, tier_expires_at, tier_source, status, timezone, created_at";
+
+// La fecha de vencimiento se muestra como día (YYYY-MM-DD) en la zona del
+// usuario; en la DB se guarda el fin de ese día (inclusive).
+function withTierDate(user) {
+  return {
+    ...user,
+    tier_expires_on: user.tier_expires_at
+      ? dateInTz(user.timezone || DEFAULT_TZ, new Date(user.tier_expires_at))
+      : null,
+  };
+}
 
 export async function GET(req) {
   const guard = await requireAdmin(req);
@@ -42,11 +60,17 @@ export async function GET(req) {
   if (error)
     return apiError(500, "server_error", "No se pudo leer la lista de usuarios.");
 
+  const users = (data || []).map(withTierDate);
   return Response.json(
     {
-      users: data || [],
-      total: (data || []).length,
-      options: { roles: ROLES, tiers: TIERS, statuses: STATUSES },
+      users,
+      total: users.length,
+      options: {
+        roles: ROLES,
+        tiers: TIERS,
+        statuses: STATUSES,
+        tier_sources: TIER_SOURCES,
+      },
     },
     { headers: NO_STORE }
   );
@@ -82,7 +106,21 @@ export async function PATCH(req) {
       return apiError(400, "invalid_status", "Estado inválido.");
     patch.status = body.status;
   }
-  if (!Object.keys(patch).length)
+  if (body.tier_source !== undefined) {
+    const src = body.tier_source === "" ? null : body.tier_source;
+    if (src !== null && !TIER_SOURCES.includes(src))
+      return apiError(400, "invalid_tier_source", "Origen del plan inválido.");
+    patch.tier_source = src;
+  }
+  const hasExpiry = body.tier_expires_on !== undefined;
+  let expiresOn = null;
+  if (hasExpiry) {
+    const value = body.tier_expires_on === "" ? null : body.tier_expires_on;
+    if (value !== null && !isDate(value))
+      return apiError(400, "invalid_tier_expiry", "Fecha de vencimiento inválida.");
+    expiresOn = value;
+  }
+  if (!Object.keys(patch).length && !hasExpiry)
     return apiError(400, "invalid_body", "No hay cambios para guardar.");
 
   const db = serviceClient();
@@ -95,13 +133,43 @@ export async function PATCH(req) {
 
   const { data: target, error: readError } = await db
     .from("profiles")
-    .select("id, role")
+    .select("id, role, tier, tier_source, tier_expires_at, timezone")
     .eq("id", id)
     .maybeSingle();
 
   if (readError)
     return apiError(500, "server_error", "No se pudo leer el usuario.");
   if (!target) return apiError(404, "user_not_found", "Ese usuario no existe.");
+
+  // La fecha se guarda como fin del día (23:59:59.999) en la zona del usuario:
+  // "vence el 6/6" incluye todo el 6/6, y el día siguiente arranca la gracia.
+  if (hasExpiry) {
+    if (expiresOn === null) {
+      patch.tier_expires_at = null;
+    } else {
+      const tz = target.timezone || DEFAULT_TZ;
+      const end = new Date(dayBounds(expiresOn, tz).end).getTime() - 1;
+      patch.tier_expires_at = new Date(end).toISOString();
+    }
+  }
+
+  const finalTier = patch.tier ?? target.tier;
+  // Free no tiene vencimiento ni origen. Al bajar el plan se limpian para no
+  // dejar datos viejos que confundan al siguiente que edite.
+  if (finalTier === "free") {
+    patch.tier_expires_at = null;
+    patch.tier_source = null;
+  } else {
+    const finalExpiry =
+      patch.tier_expires_at !== undefined
+        ? patch.tier_expires_at
+        : target.tier_expires_at;
+    const finalSource =
+      patch.tier_source !== undefined
+        ? patch.tier_source
+        : target.tier_source;
+    if (finalExpiry && !finalSource) patch.tier_source = "manual";
+  }
 
   // Quitarse el rol a uno mismo deja la app sin administrador y no hay UI para
   // revertirlo (los roles se asignan por SQL). Se bloquea a propósito.
@@ -130,5 +198,5 @@ export async function PATCH(req) {
   if (error)
     return apiError(400, "update_failed", "No se pudo guardar el cambio.");
 
-  return Response.json({ user: data }, { headers: NO_STORE });
+  return Response.json({ user: withTierDate(data) }, { headers: NO_STORE });
 }

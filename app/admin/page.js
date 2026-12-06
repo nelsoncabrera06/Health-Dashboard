@@ -39,8 +39,26 @@ function fmtDate(value) {
   });
 }
 
+// YYYY-MM-DD sin pasar por Date: en Argentina un `new Date("2027-06-06")`
+// cae el 5/6 a las 21:00.
+function fmtDayOnly(value) {
+  if (!value) return "—";
+  const [y, m, d] = String(value).split("-").map(Number);
+  if (!y || !m || !d) return value;
+  return new Date(y, m - 1, d).toLocaleDateString("es-AR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 const ROLE_LABELS = { user: "Usuario", admin: "Admin", demo: "Demo" };
 const TIER_LABELS = { free: "Free", pro: "Pro", premium: "Premium" };
+const TIER_SOURCE_LABELS = {
+  manual: "Manual",
+  founder: "Fundador",
+  mercadopago: "Mercado Pago",
+};
 const STATUS_LABELS = { active: "Activo", trial: "Trial", canceled: "Cancelado" };
 
 // Respaldo si el GET de usuarios aún no llegó: la UI no depende de la API para
@@ -49,6 +67,7 @@ const DEFAULT_OPTIONS = {
   roles: ["user", "admin", "demo"],
   tiers: ["free", "pro", "premium"],
   statuses: ["active", "trial", "canceled"],
+  tier_sources: ["manual", "founder", "mercadopago"],
 };
 
 export default function AdminPage() {
@@ -69,7 +88,13 @@ export default function AdminPage() {
   const [usersError, setUsersError] = useState("");
   const [options, setOptions] = useState(DEFAULT_OPTIONS);
   const [editing, setEditing] = useState(null); // usuario en el modal
-  const [editForm, setEditForm] = useState({ role: "", tier: "", status: "" });
+  const [editForm, setEditForm] = useState({
+    role: "",
+    tier: "",
+    status: "",
+    tier_expires_on: "",
+    tier_source: "",
+  });
   const [modalSaving, setModalSaving] = useState(false);
   const [modalError, setModalError] = useState("");
   const [deleting, setDeleting] = useState(null); // usuario a confirmar
@@ -273,7 +298,14 @@ export default function AdminPage() {
 
   const openEdit = (u) => {
     setModalError("");
-    setEditForm({ role: u.role, tier: u.tier, status: u.status });
+    setEditForm({
+      role: u.role,
+      tier: u.tier,
+      status: u.status,
+      tier_expires_on: u.tier_expires_on || "",
+      // Los Pro viejos no tienen origen; se asume manual al editar.
+      tier_source: u.tier_source || (u.tier !== "free" ? "manual" : ""),
+    });
     setEditing(u);
   };
 
@@ -837,7 +869,22 @@ export default function AdminPage() {
                                 {ROLE_LABELS[u.role] || u.role}
                               </span>
                             </td>
-                            <td>{TIER_LABELS[u.tier] || u.tier || "—"}</td>
+                            <td>
+                              {TIER_LABELS[u.tier] || u.tier || "—"}
+                              {u.tier !== "free" && (
+                                <div className="admin-tier-meta">
+                                  {u.tier_expires_on
+                                    ? `Vence ${fmtDayOnly(u.tier_expires_on)}`
+                                    : "Sin vencimiento"}
+                                  {u.tier_source
+                                    ? ` · ${
+                                        TIER_SOURCE_LABELS[u.tier_source] ||
+                                        u.tier_source
+                                      }`
+                                    : ""}
+                                </div>
+                              )}
+                            </td>
                             <td>
                               <span className={`admin-status ${u.status}`}>
                                 {STATUS_LABELS[u.status] || u.status || "—"}
@@ -1184,9 +1231,16 @@ export default function AdminPage() {
                   <span>Tier</span>
                   <select
                     value={editForm.tier}
-                    onChange={(e) =>
-                      setEditForm((f) => ({ ...f, tier: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      const tier = e.target.value;
+                      setEditForm((f) => ({
+                        ...f,
+                        tier,
+                        ...(tier === "free"
+                          ? { tier_expires_on: "", tier_source: "" }
+                          : { tier_source: f.tier_source || "manual" }),
+                      }));
+                    }}
                   >
                     {options.tiers.map((t) => (
                       <option key={t} value={t}>
@@ -1210,7 +1264,47 @@ export default function AdminPage() {
                     ))}
                   </select>
                 </label>
+                <label className="onb-field">
+                  <span>Vence (incluye ese día)</span>
+                  <input
+                    type="date"
+                    value={editForm.tier_expires_on}
+                    disabled={editForm.tier === "free"}
+                    onChange={(e) =>
+                      setEditForm((f) => ({
+                        ...f,
+                        tier_expires_on: e.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label className="onb-field">
+                  <span>Origen del plan</span>
+                  <select
+                    value={editForm.tier_source}
+                    disabled={editForm.tier === "free"}
+                    onChange={(e) =>
+                      setEditForm((f) => ({
+                        ...f,
+                        tier_source: e.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">Sin origen</option>
+                    {options.tier_sources.map((s) => (
+                      <option key={s} value={s}>
+                        {TIER_SOURCE_LABELS[s] || s}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
+              {editForm.tier !== "free" && (
+                <p className="admin-modal-hint">
+                  Vacío = sin vencimiento. Después de la fecha hay 5 días de
+                  gracia antes de pasar a Free.
+                </p>
+              )}
               {editing.role === "demo" && (
                 <p className="admin-modal-hint">
                   La cuenta demo es pública: su rol no se puede cambiar. Plan y

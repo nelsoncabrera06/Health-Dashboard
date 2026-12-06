@@ -4,6 +4,7 @@ import { complete } from "../../../lib/ai";
 import { serviceClient } from "../../../lib/api/service";
 import { parseAssistantText, weightFromUserMessage } from "../../../lib/chatParse";
 import {
+  effectiveTier,
   limitsFor,
   featuresFor,
   DEMO_CHAT_MESSAGES_PER_DAY,
@@ -119,12 +120,13 @@ async function authenticateUser(req) {
   const { data: profile } = db
     ? await db
         .from("profiles")
-        .select("role, tier, timezone")
+        .select("role, tier, tier_expires_at, timezone")
         .eq("id", user.id)
         .maybeSingle()
     : { data: null };
   const isDemo = profile?.role === "demo";
-  const tier = profile?.tier || "free";
+  // Plan efectivo: si el Pro venció y pasó la gracia, cae a Free acá mismo.
+  const tier = effectiveTier(profile);
   const features = featuresFor(isDemo ? DEMO_FEATURES_TIER : tier);
   const limit = isDemo
     ? DEMO_CHAT_MESSAGES_PER_DAY

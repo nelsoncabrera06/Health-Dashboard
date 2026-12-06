@@ -5,7 +5,7 @@
 // La UI vive en /api-keys.
 import { createKey, listKeys, requireWebSession, mcpUrl } from "../../../lib/api/keyManager";
 import { apiError } from "../../../lib/api/log";
-import { limitsFor } from "../../../lib/api/tiers";
+import { effectiveTier, limitsFor } from "../../../lib/api/tiers";
 import { serviceClient } from "../../../lib/api/service";
 
 export const runtime = "nodejs";
@@ -31,16 +31,17 @@ export async function GET(req) {
   const { data: profile } = db
     ? await db
         .from("profiles")
-        .select("tier")
+        .select("tier, tier_expires_at")
         .eq("id", session.auth.userId)
         .maybeSingle()
     : { data: null };
+  const tier = effectiveTier(profile);
 
   return Response.json(
     {
       keys: res.keys,
-      tier: profile?.tier || "free",
-      limits: limitsFor(profile?.tier),
+      tier,
+      limits: limitsFor(tier),
       mcp_url: mcpUrl(req),
     },
     { headers: NO_STORE }
