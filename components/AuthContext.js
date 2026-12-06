@@ -34,7 +34,20 @@ export function AuthProvider({ children }) {
         setUser(u);
         setReady(true);
       });
-    const { data: sub } = getSupabase().auth.onAuthStateChange(() => {
+    const { data: sub } = getSupabase().auth.onAuthStateChange((event) => {
+      // Si el link de recuperación cae en / (porque la URL no está en la
+      // allow-list de Supabase), el evento igual llega. Redirigimos a la
+      // pantalla de cambio de contraseña antes de que el landing mande al
+      // dashboard. Recarga completa: la sesión de recuperación ya está en
+      // localStorage y así no compite con el redirect del landing.
+      if (
+        event === "PASSWORD_RECOVERY" &&
+        typeof window !== "undefined" &&
+        window.location.pathname !== "/reset-password"
+      ) {
+        window.location.replace("/reset-password");
+        return;
+      }
       getCurrentUser()
         .catch(() => null)
         .then((u) => {

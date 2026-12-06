@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "./AuthContext";
+import { sendPasswordReset } from "../lib/auth";
 
 function GoogleIcon() {
   return (
@@ -40,6 +41,9 @@ export default function AuthModal({ open, onClose, initialMode = "login" }) {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Recuperar contraseña: el link se manda y se muestra una confirmación
+  // genérica (no revelamos si el email existe).
+  const [resetSent, setResetSent] = useState(false);
 
   // Cada apertura arranca en la pestaña que pidió quien lo abrió
   // (ej. "Empezar gratis" → Registrarme).
@@ -57,6 +61,7 @@ export default function AuthModal({ open, onClose, initialMode = "login" }) {
     setPassword("");
     setConfirm("");
     setError("");
+    setResetSent(false);
   };
   const close = () => {
     reset();
@@ -65,6 +70,7 @@ export default function AuthModal({ open, onClose, initialMode = "login" }) {
   const switchMode = (next) => {
     setMode(next);
     setError("");
+    setResetSent(false);
   };
   const handleGoogle = async () => {
     setError("");
@@ -91,6 +97,18 @@ export default function AuthModal({ open, onClose, initialMode = "login" }) {
   const submit = async (e) => {
     e.preventDefault();
     setError("");
+    if (mode === "reset") {
+      setBusy(true);
+      try {
+        await sendPasswordReset(email);
+        setResetSent(true);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (mode === "register" && password !== confirm) {
       setError("Las contraseñas no coinciden.");
       return;
@@ -123,9 +141,13 @@ export default function AuthModal({ open, onClose, initialMode = "login" }) {
           ×
         </button>
         <h2 className="auth-title">
-          {mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
+          {mode === "login"
+            ? "Iniciar sesión"
+            : mode === "register"
+            ? "Crear cuenta"
+            : "Recuperar contraseña"}
         </h2>
-        {canDemo && (
+        {canDemo && mode !== "reset" && (
           <>
             <button
               type="button"
@@ -140,104 +162,159 @@ export default function AuthModal({ open, onClose, initialMode = "login" }) {
             </div>
           </>
         )}
-        <div className="auth-tabs">
-          <button
-            type="button"
-            className={`auth-tab ${mode === "login" ? "active" : ""}`}
-            onClick={() => switchMode("login")}
-          >
-            Entrar
-          </button>
-          <button
-            type="button"
-            className={`auth-tab ${mode === "register" ? "active" : ""}`}
-            onClick={() => switchMode("register")}
-          >
-            Registrarme
-          </button>
-        </div>
+        {mode !== "reset" && (
+          <div className="auth-tabs">
+            <button
+              type="button"
+              className={`auth-tab ${mode === "login" ? "active" : ""}`}
+              onClick={() => switchMode("login")}
+            >
+              Entrar
+            </button>
+            <button
+              type="button"
+              className={`auth-tab ${mode === "register" ? "active" : ""}`}
+              onClick={() => switchMode("register")}
+            >
+              Registrarme
+            </button>
+          </div>
+        )}
         <form className="auth-form" onSubmit={submit}>
-          {mode === "register" && (
-            <label className="auth-field">
-              <span>Usuario</span>
-              <input
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-                autoFocus
-              />
-            </label>
-          )}
-          {mode === "register" && (
-            <label className="auth-field">
-              <span>Nombre (opcional)</span>
-              <input
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                autoComplete="name"
-                placeholder="Cómo querés que te llamen"
-              />
-            </label>
-          )}
-          {mode === "login" ? (
-            <label className="auth-field">
-              <span>Email o usuario</span>
-              <input
-                type="text"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                autoComplete="username"
-                autoFocus
-              />
-            </label>
+          {mode === "reset" && resetSent ? (
+            <>
+              <p className="auth-ok">
+                Si el email está registrado, te mandamos un link para cambiar la
+                contraseña. Revisá también el spam.
+              </p>
+              <button
+                type="button"
+                className="auth-submit"
+                onClick={() => switchMode("login")}
+              >
+                Volver a iniciar sesión
+              </button>
+            </>
           ) : (
-            <label className="auth-field">
-              <span>Email</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-              />
-            </label>
+            <>
+              {mode === "register" && (
+                <label className="auth-field">
+                  <span>Usuario</span>
+                  <input
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    autoComplete="username"
+                    autoFocus
+                  />
+                </label>
+              )}
+              {mode === "register" && (
+                <label className="auth-field">
+                  <span>Nombre (opcional)</span>
+                  <input
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    autoComplete="name"
+                    placeholder="Cómo querés que te llamen"
+                  />
+                </label>
+              )}
+              {mode === "login" ? (
+                <label className="auth-field">
+                  <span>Email o usuario</span>
+                  <input
+                    type="text"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    autoComplete="username"
+                    autoFocus
+                  />
+                </label>
+              ) : (
+                <label className="auth-field">
+                  <span>Email</span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    autoFocus={mode === "reset"}
+                  />
+                </label>
+              )}
+              {mode !== "reset" && (
+                <label className="auth-field">
+                  <span>Contraseña</span>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={
+                      mode === "login" ? "current-password" : "new-password"
+                    }
+                  />
+                </label>
+              )}
+              {mode === "login" && (
+                <button
+                  type="button"
+                  className="auth-link auth-forgot"
+                  onClick={() => switchMode("reset")}
+                >
+                  ¿Olvidaste tu contraseña?
+                </button>
+              )}
+              {mode === "register" && (
+                <label className="auth-field">
+                  <span>Confirmar contraseña</span>
+                  <input
+                    type="password"
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    autoComplete="new-password"
+                  />
+                </label>
+              )}
+              {error && <p className="auth-error">{error}</p>}
+              <button type="submit" className="auth-submit" disabled={busy}>
+                {busy
+                  ? "…"
+                  : mode === "login"
+                  ? "Entrar"
+                  : mode === "register"
+                  ? "Crear cuenta"
+                  : "Enviar link"}
+              </button>
+            </>
           )}
-          <label className="auth-field">
-            <span>Contraseña</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-            />
-          </label>
-          {mode === "register" && (
-            <label className="auth-field">
-              <span>Confirmar contraseña</span>
-              <input
-                type="password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                autoComplete="new-password"
-              />
-            </label>
-          )}
-          {error && <p className="auth-error">{error}</p>}
-          <button type="submit" className="auth-submit" disabled={busy}>
-            {busy ? "…" : mode === "login" ? "Entrar" : "Crear cuenta"}
-          </button>
         </form>
-        <div className="auth-divider">
-          <span>o</span>
-        </div>
-        <button
-          type="button"
-          className="auth-google"
-          onClick={handleGoogle}
-          disabled={busy}
-        >
-          <GoogleIcon />
-          Continuar con Google
-        </button>
+        {mode !== "reset" && (
+          <>
+            <div className="auth-divider">
+              <span>o</span>
+            </div>
+            <button
+              type="button"
+              className="auth-google"
+              onClick={handleGoogle}
+              disabled={busy}
+            >
+              <GoogleIcon />
+              Continuar con Google
+            </button>
+          </>
+        )}
+        {mode === "reset" && !resetSent && (
+          <p className="auth-reset-back">
+            <button
+              type="button"
+              className="auth-link"
+              onClick={() => switchMode("login")}
+            >
+              ← Volver a iniciar sesión
+            </button>
+          </p>
+        )}
         <p style={{ textAlign: "center", marginTop: 12 }}>
           <Link
             href="/"
