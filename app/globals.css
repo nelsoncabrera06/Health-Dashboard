@@ -1351,6 +1351,9 @@ body.chat-resizing { user-select: none; transition: none; }
 
 /* ── API keys para agentes (/api-keys) ── */
 .conn { width: 100%; max-width: 900px; margin: 0 auto; }
+/* El panel admin es de uso interno y casi siempre en desktop: que use todo
+   el ancho. Sin esto, la tabla de sugerencias corta la columna Acción. */
+.conn.admin { max-width: 100%; }
 .conn-intro {
   font-size: 13px; color: var(--muted); line-height: 1.6;
   margin-bottom: 20px;

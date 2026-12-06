@@ -1,5 +1,6 @@
-// GET   /api/admin/suggestions  → lista el feedback de los usuarios
-// PATCH /api/admin/suggestions  → { id, status: 'new' | 'read' }
+// GET    /api/admin/suggestions  → lista el feedback de los usuarios
+// PATCH  /api/admin/suggestions  → { id, status: 'new' | 'read' }
+// DELETE /api/admin/suggestions  → { id } borra la sugerencia
 //
 // Solo admin con sesión de la web (requireAdmin). La tabla tiene RLS sin
 // policies: acá se lee con service_role.
@@ -91,4 +92,41 @@ export async function PATCH(req) {
     return apiError(404, "suggestion_not_found", "La sugerencia no existe.");
 
   return Response.json({ suggestion: data }, { headers: NO_STORE });
+}
+
+export async function DELETE(req) {
+  const admin = await requireAdmin(req);
+  if (!admin.ok) return apiError(admin.status, admin.code, admin.message);
+
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return apiError(400, "invalid_body", "El cuerpo no es JSON válido.");
+  }
+
+  const id = typeof body?.id === "string" ? body.id.trim() : "";
+  if (!id) return apiError(400, "invalid_id", "Falta el id de la sugerencia.");
+
+  const db = serviceClient();
+  if (!db)
+    return apiError(
+      500,
+      "server_misconfigured",
+      "Falta configurar Supabase en el servidor."
+    );
+
+  const { data, error } = await db
+    .from("suggestions")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+
+  if (error)
+    return apiError(500, "server_error", "No se pudo eliminar la sugerencia.");
+  if (!data)
+    return apiError(404, "suggestion_not_found", "La sugerencia no existe.");
+
+  return Response.json({ ok: true, id: data.id }, { headers: NO_STORE });
 }

@@ -81,6 +81,8 @@ export default function AdminPage() {
   const [sugError, setSugError] = useState("");
   const [sugCounts, setSugCounts] = useState({ total: 0, unread: 0 });
   const [sugBusy, setSugBusy] = useState("");
+  // Id de la sugerencia que espera confirmación para eliminarse.
+  const [sugDelete, setSugDelete] = useState("");
 
   // Tab Notificaciones
   const [notif, setNotif] = useState(null);
@@ -164,6 +166,7 @@ export default function AdminPage() {
         throw new Error(apiMessage(body, "No se pudieron cargar las sugerencias."));
       setSuggestions(body.suggestions || []);
       setSugCounts(body.counts || { total: 0, unread: 0 });
+      setSugDelete("");
     } catch (err) {
       setSugError(err.message || "No se pudieron cargar las sugerencias.");
     } finally {
@@ -373,6 +376,37 @@ export default function AdminPage() {
       }));
     } catch (err) {
       setSugError(err.message || "No se pudo actualizar la sugerencia.");
+    } finally {
+      setSugBusy("");
+    }
+  };
+
+  const deleteSuggestion = async (s) => {
+    if (sugBusy) return;
+    setSugBusy(s.id);
+    setSugError("");
+    try {
+      const t = await token();
+      const res = await fetch("/api/admin/suggestions", {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${t}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ id: s.id }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok)
+        throw new Error(apiMessage(body, "No se pudo eliminar la sugerencia."));
+      setSuggestions((prev) => prev.filter((item) => item.id !== s.id));
+      setSugCounts((prev) => ({
+        total: Math.max(0, prev.total - 1),
+        unread: Math.max(0, prev.unread - (s.status === "new" ? 1 : 0)),
+      }));
+      setSugDelete("");
+      showToast("Sugerencia eliminada.");
+    } catch (err) {
+      setSugError(err.message || "No se pudo eliminar la sugerencia.");
     } finally {
       setSugBusy("");
     }
@@ -932,16 +966,47 @@ export default function AdminPage() {
                             </span>
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              className="admin-mini-btn"
-                              onClick={() => markSuggestion(s)}
-                              disabled={sugBusy === s.id}
-                            >
-                              {s.status === "read"
-                                ? "Marcar nueva"
-                                : "Marcar leída"}
-                            </button>
+                            <div className="admin-user-actions">
+                              <button
+                                type="button"
+                                className="admin-mini-btn"
+                                onClick={() => markSuggestion(s)}
+                                disabled={sugBusy === s.id || sugDelete === s.id}
+                              >
+                                {s.status === "read"
+                                  ? "Marcar nueva"
+                                  : "Marcar leída"}
+                              </button>
+                              {sugDelete === s.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="admin-mini-btn danger"
+                                    onClick={() => deleteSuggestion(s)}
+                                    disabled={sugBusy === s.id}
+                                  >
+                                    {sugBusy === s.id ? "…" : "Sí, eliminar"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="admin-mini-btn"
+                                    onClick={() => setSugDelete("")}
+                                    disabled={sugBusy === s.id}
+                                  >
+                                    Cancelar
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="admin-mini-btn danger"
+                                  onClick={() => setSugDelete(s.id)}
+                                  disabled={sugBusy === s.id}
+                                >
+                                  Eliminar
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))
