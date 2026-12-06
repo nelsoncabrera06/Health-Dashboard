@@ -41,6 +41,7 @@ import {
   readDemoWeights,
 } from "../../lib/demoSandbox";
 import ChatWidget from "../../components/ChatWidget";
+import { featuresFor } from "../../lib/api/tiers";
 import Onboarding from "../../components/Onboarding";
 import ProfileModal from "../../components/ProfileModal";
 
@@ -286,6 +287,29 @@ function Dashboard() {
   const [modalOpen, setModalOpen] = useState(false);
   const [targets, setTargets] = useState(null);
   const [profile, setProfile] = useState(null);
+  // Plan efectivo para el gating de UI. La demo ve el producto completo (Pro)
+  // porque es la vidriera; "Ver como" respeta el tier del usuario mirado.
+  const accessTier = isViewAs
+    ? viewAsUser?.tier || profile?.tier || "free"
+    : isDemo
+    ? "pro"
+    : user?.tier || "free";
+  const features = featuresFor(accessTier);
+  // Historial visible: Free ve hasta 30 días (el resto no se borra, solo se
+  // oculta). Si el tier cambia en caliente (admin), se vuelve a una ventana
+  // válida en vez de dejar un gráfico de 1A que el plan no permite.
+  const calWindows = [[7, "7D"], [14, "2S"], [30, "1M"], [90, "3M"]].filter(
+    ([days]) => features.historyDays == null || days <= features.historyDays
+  );
+  const weightWindows = [
+    [14, "2S"],
+    [30, "1M"],
+    [90, "3M"],
+    [180, "6M"],
+    [365, "1A"],
+  ].filter(
+    ([days]) => features.historyDays == null || days <= features.historyDays
+  );
   const [todayMeals, setTodayMeals] = useState([]);
   const [recent, setRecent] = useState([]);
   // "Últimas comidas": colapsada muestra 8, expandida hasta 50 con scroll.
@@ -455,6 +479,21 @@ function Dashboard() {
   useEffect(() => {
     setWeekDays(groupNutrientByDay(calMeals, calWindow, metric));
   }, [calMeals, calWindow, metric]);
+
+  // Free: si quedó una ventana más larga que el historial permitido (por un
+  // cambio de tier en caliente), se vuelve a 1M. No se borra nada de la DB.
+  useEffect(() => {
+    const max = features.historyDays;
+    if (max == null) return;
+    if (calWindow > max) setCalWindow(30);
+    if (weightWindow > max) setWeightWindow(30);
+  }, [features.historyDays, calWindow, weightWindow]);
+
+  // Free: si venía mirando el gráfico de un macro y cambia el plan, vuelve a
+  // Calorías (la serie de macros no se muestra).
+  useEffect(() => {
+    if (!features.macros && metric !== "calories") setMetric("calories");
+  }, [features.macros, metric]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -743,6 +782,8 @@ function Dashboard() {
     : user.displayName || user.username;
   const headerTier = isViewAs
     ? viewAsUser?.tier || profile?.tier || "free"
+    : isDemo
+    ? "demo"
     : user.tier;
 
   return (
@@ -882,33 +923,38 @@ function Dashboard() {
                 inputMode="decimal"
               />
             </label>
-            <label className="meal-field">
-              Prot (g)
-              <input
-                value={form.protein}
-                onChange={set("protein")}
-                placeholder="0"
-                inputMode="decimal"
-              />
-            </label>
-            <label className="meal-field">
-              Carbos (g)
-              <input
-                value={form.carbs}
-                onChange={set("carbs")}
-                placeholder="0"
-                inputMode="decimal"
-              />
-            </label>
-            <label className="meal-field">
-              Grasa (g)
-              <input
-                value={form.fat}
-                onChange={set("fat")}
-                placeholder="0"
-                inputMode="decimal"
-              />
-            </label>
+            {/* Free registra solo calorías: los macros son parte de Pro. */}
+            {features.macros && (
+              <>
+                <label className="meal-field">
+                  Prot (g)
+                  <input
+                    value={form.protein}
+                    onChange={set("protein")}
+                    placeholder="0"
+                    inputMode="decimal"
+                  />
+                </label>
+                <label className="meal-field">
+                  Carbos (g)
+                  <input
+                    value={form.carbs}
+                    onChange={set("carbs")}
+                    placeholder="0"
+                    inputMode="decimal"
+                  />
+                </label>
+                <label className="meal-field">
+                  Grasa (g)
+                  <input
+                    value={form.fat}
+                    onChange={set("fat")}
+                    placeholder="0"
+                    inputMode="decimal"
+                  />
+                </label>
+              </>
+            )}
             <button className="btn" type="submit" disabled={saving}>
               {saving ? "Guardando…" : "Guardar"}
             </button>
@@ -917,7 +963,7 @@ function Dashboard() {
         </div>
       )}
 
-      <div className="grid-macro">
+      <div className={`grid-macro${features.macros ? "" : " free"}`}>
         {loading || !targets ? (
           <div className="card">
             <p className="muted">Cargando…</p>
@@ -939,56 +985,74 @@ function Dashboard() {
                 desc: "Presupuesto de energía total para mantener tu déficit. Procura no superarlo.",
               }}
             />
-            <MacroCard
-              label="Proteína"
-              metric="protein"
-              active={metric === "protein"}
-              onSelect={() => setMetric("protein")}
-              value={totals.protein}
-              target={targets.protein}
-              unit="g"
-              color="var(--blue)"
-              type="floor"
-              info={{
-                role: "Piso diario (Mínimo)",
-                desc: "Objetivo a alcanzar o superar. Clave para retener masa muscular y dar saciedad.",
-              }}
-            />
-            <MacroCard
-              label="Carbos"
-              metric="carbs"
-              active={metric === "carbs"}
-              onSelect={() => setMetric("carbs")}
-              value={totals.carbs}
-              target={targets.carbs}
-              unit="g"
-              color="var(--yellow)"
-              type="budget"
-              info={{
-                role: "Presupuesto diario",
-                desc: "Combustible principal para energía y rendimiento. Presupuesto flexible.",
-              }}
-            />
-            <MacroCard
-              label="Grasas"
-              metric="fat"
-              active={metric === "fat"}
-              onSelect={() => setMetric("fat")}
-              value={totals.fat}
-              target={targets.fat}
-              unit="g"
-              color="var(--teal)"
-              type="ceiling"
-              info={{
-                role: "Techo diario (Límite)",
-                desc: "Esenciales para salud hormonal, pero con 9 kcal/g. Evita excederlo para no disparar las calorías.",
-              }}
-            />
+            {features.macros ? (
+              <>
+                <MacroCard
+                  label="Proteína"
+                  metric="protein"
+                  active={metric === "protein"}
+                  onSelect={() => setMetric("protein")}
+                  value={totals.protein}
+                  target={targets.protein}
+                  unit="g"
+                  color="var(--blue)"
+                  type="floor"
+                  info={{
+                    role: "Piso diario (Mínimo)",
+                    desc: "Objetivo a alcanzar o superar. Clave para retener masa muscular y dar saciedad.",
+                  }}
+                />
+                <MacroCard
+                  label="Carbos"
+                  metric="carbs"
+                  active={metric === "carbs"}
+                  onSelect={() => setMetric("carbs")}
+                  value={totals.carbs}
+                  target={targets.carbs}
+                  unit="g"
+                  color="var(--yellow)"
+                  type="budget"
+                  info={{
+                    role: "Presupuesto diario",
+                    desc: "Combustible principal para energía y rendimiento. Presupuesto flexible.",
+                  }}
+                />
+                <MacroCard
+                  label="Grasas"
+                  metric="fat"
+                  active={metric === "fat"}
+                  onSelect={() => setMetric("fat")}
+                  value={totals.fat}
+                  target={targets.fat}
+                  unit="g"
+                  color="var(--teal)"
+                  type="ceiling"
+                  info={{
+                    role: "Techo diario (Límite)",
+                    desc: "Esenciales para salud hormonal, pero con 9 kcal/g. Evita excederlo para no disparar las calorías.",
+                  }}
+                />
+              </>
+            ) : (
+              <div className="card macro-upsell">
+                <span className="macro-upsell-tag">Pro</span>
+                <div className="macro-upsell-title">
+                  Proteína, carbos y grasas
+                </div>
+                <p className="macro-upsell-text">
+                  En Free ves calorías y peso. Con Pro se desbloquean los 4
+                  gráficos, el desglose de cada comida y el plan semanal.
+                </p>
+                <Link className="macro-upsell-link" href="/precios">
+                  Conocer Pro →
+                </Link>
+              </div>
+            )}
           </>
         )}
       </div>
 
-      {!loading && !!targets && (
+      {!loading && !!targets && features.macros && (
         <p className="macro-hint">
           Tocá una tarjeta para ver esa serie en el gráfico de abajo.
         </p>
@@ -1020,12 +1084,7 @@ function Dashboard() {
             </p>
           </div>
           <div className="window-switch" role="group" aria-label="Período del gráfico">
-            {[
-              [7, "7D"],
-              [14, "2S"],
-              [30, "1M"],
-              [90, "3M"],
-            ].map(([days, label]) => (
+            {calWindows.map(([days, label]) => (
               <button
                 key={label}
                 className={calWindow === days ? "active" : ""}
@@ -1097,13 +1156,7 @@ function Dashboard() {
             </p>
           </div>
           <div className="window-switch" role="group" aria-label="Período de peso">
-            {[
-              [14, "2S"],
-              [30, "1M"],
-              [90, "3M"],
-              [180, "6M"],
-              [365, "1A"],
-            ].map(([days, label]) => (
+            {weightWindows.map(([days, label]) => (
               <button
                 key={label}
                 className={weightWindow === days ? "active" : ""}
@@ -1333,9 +1386,11 @@ function Dashboard() {
                     : proteinScoops
                     ? `Hoy: ${proteinScoops} ${
                         proteinScoops === 1 ? "scoop" : "scoops"
-                      } · ${proteinScoops * PROTEIN_SCOOP.calories} kcal · ${
-                        proteinScoops * PROTEIN_SCOOP.protein
-                      } g P`
+                      } · ${proteinScoops * PROTEIN_SCOOP.calories} kcal${
+                        features.macros
+                          ? ` · ${proteinScoops * PROTEIN_SCOOP.protein} g P`
+                          : ""
+                      }`
                     : "Hoy: sin registrar"}
                 </div>
               </div>
@@ -1367,16 +1422,20 @@ function Dashboard() {
                 ? "Vista de soporte: solo lectura."
                 : isDemo
                 ? "En la demo no se registra: creá tu cuenta para trackear creatina y proteína."
-                : "La proteína suma a tus macros (1 scoop ≈ 30 g de polvo). La creatina pura no aporta calorías; si es saborizada, cargala como comida."}
+                : features.macros
+                ? "La proteína suma a tus macros (1 scoop ≈ 30 g de polvo). La creatina pura no aporta calorías; si es saborizada, cargala como comida."
+                : "La proteína suma a las calorías del día (1 scoop ≈ 30 g de polvo). La creatina pura no aporta calorías; si es saborizada, cargala como comida."}
             </p>
             {suppError && <p className="auth-error supp-error">{suppError}</p>}
           </div>
         </div>
       </div>
 
-      <MealPlan />
+      {/* Plan semanal y tips: feature de Pro. */}
+      {features.mealPlan && <MealPlan />}
       {!isViewAs && (
         <ChatWidget
+          features={features}
           targets={targets}
           userId={user?.id}
           isDemo={isDemo}
@@ -1400,6 +1459,7 @@ function Dashboard() {
         open={onboardingOpen && !isViewAs}
         profile={profile}
         currentWeight={weights[0]?.weight_kg}
+        showMacros={features.macros}
         onClose={() => setOnboardingOpen(false)}
         onSaved={load}
       />

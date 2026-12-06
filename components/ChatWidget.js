@@ -109,17 +109,42 @@ function AudioBubble({ src, duration }) {
   );
 }
 
-const INITIAL_MSGS = [
-  {
-    role: "assistant",
-    content:
-      "Hola! Contame qué comiste y te estimo las calorías, Ej: “milanesa con puré”, o decime cual es tu peso y te lo registro, “mi peso de hoy es 75.3 kg”.",
-  },
-];
+// El saludo cambia con el plan: Pro ve el desglose de macros; Free, solo kcal.
+function initialMsgs(features) {
+  return [
+    {
+      role: "assistant",
+      content: features.macros
+        ? "Hola! Contame qué comiste y te estimo las calorías y los macros, o pedime ideas de comidas. También podés decirme tu peso y te lo registro: “mi peso de hoy es 75.3 kg”."
+        : "Hola! Contame qué comiste y te estimo las calorías, o pedime ideas de comidas. También podés decirme tu peso y te lo registro: “mi peso de hoy es 75.3 kg”.",
+    },
+  ];
+}
 
-export default function ChatWidget({ targets, userId, isDemo, diets, country, goal, supplements, supplementsOther, creatineToday, creatineDays, proteinScoops, recentMeals, todayTotals, weekSummary, weightInfo, onSaved, mode = "side" }) {
+export default function ChatWidget({
+  targets,
+  userId,
+  isDemo,
+  diets,
+  country,
+  goal,
+  supplements,
+  supplementsOther,
+  creatineToday,
+  creatineDays,
+  proteinScoops,
+  recentMeals,
+  todayTotals,
+  weekSummary,
+  weightInfo,
+  onSaved,
+  mode = "side",
+  // Gating del plan (lib/api/tiers.js). Los defaults dejan el chat completo
+  // si un llamador viejo no pasa la prop.
+  features = { macros: true, photos: true, voice: true },
+}) {
   const [open, setOpen] = useState(false);
-  const [msgs, setMsgs] = useState(INITIAL_MSGS);
+  const [msgs, setMsgs] = useState(() => initialMsgs(features));
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [usageInfo, setUsageInfo] = useState(null);
@@ -528,7 +553,7 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
   const newChat = () => {
     if (sending) return;
     if (recording) cancelRecording();
-    setMsgs(INITIAL_MSGS);
+    setMsgs(initialMsgs(features));
     setInput("");
     setPhoto(null);
     setPhotoError("");
@@ -612,6 +637,12 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
             <div className="chat-sub">
               Estimaciones, no consejo médico
             </div>
+            {(!features.photos || !features.voice) && (
+              <div className="chat-sub chat-pro-hint">
+                Fotos y notas de voz en Pro ·{" "}
+                <a href="/precios">Conocer Pro</a>
+              </div>
+            )}
           </div>
           <div className="chat-head-actions">
             <button
@@ -664,6 +695,15 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
                   Crear mi cuenta
                 </a>
               )}
+              {m.code === "upgrade_required" && (
+                <a
+                  className="chat-demo-cta"
+                  href="/precios"
+                  title="Ver el plan Pro"
+                >
+                  Conocer Pro
+                </a>
+              )}
               {m.estimate && (
                 <div className="chat-est">
                   <div className="chat-est-title">
@@ -672,10 +712,17 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
                       <span className="meal-tag">Suplemento</span>
                     )}
                   </div>
-                  <div className="chat-est-macros">
-                    P {m.estimate.protein}g · C {m.estimate.carbs}g · G{" "}
-                    {m.estimate.fat}g
-                  </div>
+                  {features.macros ? (
+                    <div className="chat-est-macros">
+                      P {m.estimate.protein}g · C {m.estimate.carbs}g · G{" "}
+                      {m.estimate.fat}g
+                    </div>
+                  ) : (
+                    <div className="chat-est-upsell">
+                      Macros en Pro ·{" "}
+                      <a href="/precios">Conocer Pro</a>
+                    </div>
+                  )}
                   {m.saved ? (
                     <div className="chat-est-saved">✓ Registrado en el día</div>
                   ) : m.discarded ? (
@@ -789,16 +836,18 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
             </div>
           ) : (
             <>
-              <button
-                type="button"
-                className="chat-mic-btn"
-                onClick={startRecording}
-                disabled={sending}
-                title="Grabar nota de voz (máx. 30s)"
-                aria-label="Grabar nota de voz"
-              >
-                <MicIcon />
-              </button>
+              {features.voice && (
+                <button
+                  type="button"
+                  className="chat-mic-btn"
+                  onClick={startRecording}
+                  disabled={sending}
+                  title="Grabar nota de voz (máx. 30s)"
+                  aria-label="Grabar nota de voz"
+                >
+                  <MicIcon />
+                </button>
+              )}
               <input
                 type="file"
                 ref={galleryRef}
@@ -832,36 +881,38 @@ export default function ChatWidget({ targets, userId, isDemo, diets, country, go
               </button>
               {/* Adjuntar va al final, a la derecha del enviar: en mobile es
                   donde llega el pulgar y las fotos se mandan seguido. */}
-              <div className="chat-plus-wrap">
-                <button
-                  type="button"
-                  className="chat-plus"
-                  onClick={() => setMenuOpen((v) => !v)}
-                  aria-label="Adjuntar foto"
-                  aria-expanded={menuOpen}
-                  title="Adjuntar foto"
-                >
-                  ...
-                </button>
-                {menuOpen && (
-                  <div className="chat-attach-menu" role="menu">
-                    {canCamera && (
+              {features.photos && (
+                <div className="chat-plus-wrap">
+                  <button
+                    type="button"
+                    className="chat-plus"
+                    onClick={() => setMenuOpen((v) => !v)}
+                    aria-label="Adjuntar foto"
+                    aria-expanded={menuOpen}
+                    title="Adjuntar foto"
+                  >
+                    ...
+                  </button>
+                  {menuOpen && (
+                    <div className="chat-attach-menu" role="menu">
+                      {canCamera && (
+                        <button
+                          type="button"
+                          onClick={() => cameraRef.current?.click()}
+                        >
+                          Tomar foto
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => cameraRef.current?.click()}
+                        onClick={() => galleryRef.current?.click()}
                       >
-                        Tomar foto
+                        Elegir imagen
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => galleryRef.current?.click()}
-                    >
-                      Elegir imagen
-                    </button>
-                  </div>
-                )}
-              </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
         </form>

@@ -41,7 +41,8 @@ Expiry is chosen at creation: **90 days, 6 months or 1 year** (1 year maximum).
 
 | Plan | Keys | Requests/day |
 |---|---|---|
-| `free` | 1 active | 1,000 |
+| `free` | 1 active | 100 |
+| `pro` | 3 active | 5,000 |
 
 Revoking a key is permanent and frees its slot: an expired or revoked key never works again,
 you create a new one. Deleting removes the row and its usage counter.

@@ -47,6 +47,8 @@ export default function Onboarding({
   currentWeight,
   onClose,
   onSaved,
+  // Free no ve macros: el preview muestra solo kcal y el gasto diario.
+  showMacros = true,
 }) {
   const { user } = useAuth();
   const [step, setStep] = useState(0);
@@ -395,18 +397,22 @@ export default function Onboarding({
                         <b>{targets.calories}</b>
                         <span>kcal</span>
                       </div>
-                      <div>
-                        <b>{targets.protein}</b>
-                        <span>proteína</span>
-                      </div>
-                      <div>
-                        <b>{targets.carbs}</b>
-                        <span>carbos</span>
-                      </div>
-                      <div>
-                        <b>{targets.fat}</b>
-                        <span>grasas</span>
-                      </div>
+                      {showMacros && (
+                        <>
+                          <div>
+                            <b>{targets.protein}</b>
+                            <span>proteína</span>
+                          </div>
+                          <div>
+                            <b>{targets.carbs}</b>
+                            <span>carbos</span>
+                          </div>
+                          <div>
+                            <b>{targets.fat}</b>
+                            <span>grasas</span>
+                          </div>
+                        </>
+                      )}
                     </div>
                     <div className="onb-hint">
                       Gasto estimado (TDEE): {targets.tdee} kcal ·{" "}

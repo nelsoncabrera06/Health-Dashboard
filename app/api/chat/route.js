@@ -3,7 +3,12 @@ import { randomUUID } from "crypto";
 import { complete } from "../../../lib/ai";
 import { serviceClient } from "../../../lib/api/service";
 import { parseAssistantText, weightFromUserMessage } from "../../../lib/chatParse";
-import { limitsFor, DEMO_CHAT_MESSAGES_PER_DAY } from "../../../lib/api/tiers";
+import {
+  limitsFor,
+  featuresFor,
+  DEMO_CHAT_MESSAGES_PER_DAY,
+  DEMO_FEATURES_TIER,
+} from "../../../lib/api/tiers";
 import { dateInTz, DEFAULT_TZ } from "../../../lib/api/data";
 import { transcribe } from "../../../lib/stt";
 
@@ -20,7 +25,7 @@ function getSupabase() {
 }
 
 // El cupo del chat sale del TIER del perfil (`lib/api/tiers.js`), no del rol:
-// free 30, pro 100, premium 500. La demo es la excepción, porque es un rol
+// free 10, pro 100, premium 500. La demo es la excepción, porque es un rol
 // público y compartido con un cupo de prueba chico.
 // Rate limit simple en memoria: userId -> { day, count }.
 const usage = new Map();
@@ -32,6 +37,7 @@ Todo lo demás está fuera de alcance. Si te preguntan algo distinto (clima, hor
 Ejemplos de desvío: "Eso se me escapa: estoy para comidas, macros y entrenamiento. ¿Qué comiste hoy?" / "De eso no opino. Contame qué desayunaste y te tiro los macros."
 Saludos y cortesías: una línea y ofrecé estimar una comida.
 Estimá solo cuando el usuario te cuenta qué comió o bebió, o cuando pregunta por un alimento puntual. Si el mensaje es un comentario sobre una estimación que ya diste (sorpresa, "es una locura", "es mucho", agradecimiento, chiste), NO repitas la línea ESTIMACIÓN: contestá en texto corto y listo.
+Si pide recomendaciones, ideas de comidas o un menú ("¿qué ceno?", "¿qué me conviene almorzar?"), NO estás estimando lo que comió: respondé con 2 o 3 opciones concretas, porciones caseras y una línea de por qué, y NO emitas la línea ESTIMACIÓN.
 Cuando el usuario te cuenta qué comió, estimá calorías y macros (proteína, carbos, grasas en gramos).
 Si falta info (porciones, ingredientes), igual estimá con supuestos razonables y avisalo en una línea.
 Cantidades: si el usuario menciona una cantidad ("6 tostadas", "2 huevos", "1 taza"), usala en el cálculo y repetila en el nombre del plato. Si no la menciona, asumí una porción estándar, decila en una línea y usá esa misma cantidad en el nombre. El nombre del plato siempre lleva la cantidad: "Café con leche y 6 tostadas con palta", no "Café con leche y tostadas con palta"; no inventes cantidades exageradas.
@@ -119,6 +125,7 @@ async function authenticateUser(req) {
     : { data: null };
   const isDemo = profile?.role === "demo";
   const tier = profile?.tier || "free";
+  const features = featuresFor(isDemo ? DEMO_FEATURES_TIER : tier);
   const limit = isDemo
     ? DEMO_CHAT_MESSAGES_PER_DAY
     : limitsFor(tier).chatMessagesPerDay;
@@ -150,7 +157,19 @@ async function authenticateUser(req) {
   const used = u && u.day === day ? u.count : 0;
   const remaining = Math.max(0, limit - used);
 
-  return { user, key, isDemo, tier, limit, used, remaining, day, u, newDemoId };
+  return {
+    user,
+    key,
+    isDemo,
+    tier,
+    features,
+    limit,
+    used,
+    remaining,
+    day,
+    u,
+    newDemoId,
+  };
 }
 
 export async function GET(req) {
@@ -164,6 +183,7 @@ export async function GET(req) {
     remaining: auth.remaining,
     isDemo: auth.isDemo,
     tier: auth.tier,
+    features: auth.features,
   });
   if (auth.newDemoId) res.headers.append("Set-Cookie", demoCookie(req, auth.newDemoId));
   return res;
@@ -175,7 +195,7 @@ export async function POST(req) {
     return Response.json({ error: auth.error }, { status: auth.status });
   }
 
-  const { key, isDemo, tier, limit, used, day, newDemoId } = auth;
+  const { key, isDemo, tier, features, limit, used, day, newDemoId } = auth;
   // Toda respuesta del POST lleva la cookie de la demo cuando es nueva, errores
   // incluidos: si no, cada intento fallido estrenaría un cupo distinto.
   const reply = (body, status = 200) => {
@@ -240,6 +260,27 @@ export async function POST(req) {
   if (typeof body?.audio === "string" && !audio)
     return reply({ error: "El audio llegó en un formato inválido." }, 400);
 
+  // Gating de features server-side: el plan Free es solo texto + calorías.
+  // La demo usa los features de Pro (es la vidriera de la app).
+  if (image && !features.photos)
+    return reply(
+      {
+        error: "Las fotos son parte de Pro.",
+        code: "upgrade_required",
+        feature: "photos",
+      },
+      403
+    );
+  if (audio && !features.voice)
+    return reply(
+      {
+        error: "Las notas de voz son parte de Pro.",
+        code: "upgrade_required",
+        feature: "voice",
+      },
+      403
+    );
+
   const last = messages[messages.length - 1];
   if (image && last.role === "user" && !last.content.trim())
     last.content = "Describí qué ves en la foto y estimá calorías y macros.";
@@ -268,6 +309,25 @@ export async function POST(req) {
         .map((d) => d.trim().slice(0, 40))
         .slice(0, 10)
     : [];
+  // Los labels del onboarding no alcanzan: el modelo tiene que saber qué
+  // incluye cada uno para no ofrecer algo prohibido (o de más). "Vegetariano"
+  // es ovo-lacto: huevo y lácteos están permitidos, pero se aclara la opción.
+  const DIET_NOTES = {
+    vegetariano:
+      "sin carne ni pescado; puede incluir huevo y lácteos. Si ofrecés huevo o lácteos, aclaralo como opción (ej. \"si comés huevo\") para quien no los coma.",
+    vegano:
+      "sin ningún producto animal: ni carne, ni pescado, ni huevo, ni lácteos, ni miel ni derivados.",
+    pescetariano:
+      "sin carne; sí pescado y mariscos; puede incluir huevo y lácteos.",
+    "sin lactosa": "sin leche ni lácteos que contengan lactosa.",
+    "sin gluten":
+      "sin trigo, cebada, centeno ni avena contaminada; cuidá la contaminación cruzada.",
+    "sin frutos secos":
+      "sin nueces, almendras, avellanas, maní ni derivados.",
+  };
+  const dietNotes = diet
+    .map((d) => DIET_NOTES[d.toLowerCase()])
+    .filter(Boolean);
   const supplements = Array.isArray(body?.supplements)
     ? body.supplements
         .filter((s) => typeof s === "string" && s.trim())
@@ -354,6 +414,13 @@ export async function POST(req) {
       : null;
   const parts = [SYSTEM];
   parts.push(`Hoy es ${day}.`);
+  // Free no ve macros en la app: no se los muestres en el texto. La línea
+  // ESTIMACIÓN sigue llevando los macros porque los guarda la app, pero el
+  // parseo la saca de la respuesta visible.
+  if (!features.macros)
+    parts.push(
+      "El usuario está en el plan Free: solo ve calorías. No menciones proteína, carbos ni grasas en tu respuesta ni en los consejos; hablá de calorías, porciones y hábitos, y en las recomendaciones usá comidas concretas (\"pollo, ensalada y una fruta\") en vez de gramos de macros. La línea ESTIMACIÓN igual debe llevar los macros completos (los usa la app, no se le muestran). Nunca escribas valores en gramos de macros en el texto visible."
+    );
   if (t && typeof t === "object")
     parts.push(
       `Objetivos diarios del usuario: ${t.calories} kcal, ${t.protein}g proteína, ${t.carbs}g carbos, ${t.fat}g grasas.`
@@ -368,9 +435,9 @@ export async function POST(req) {
     );
   if (diet.length)
     parts.push(
-      `Restricciones alimentarias del usuario: ${diet.join(
-        ", "
-      )}. Tenelas en cuenta al estimar y al sugerir comidas.`
+      `Restricciones alimentarias del usuario: ${diet.join(", ")}.${
+        dietNotes.length ? ` Qué significa: ${dietNotes.join(" ")}` : ""
+      } Tenelas en cuenta al estimar y al sugerir comidas: nunca ofrezcas algo que contradiga una restricción.`
     );
   if (recentMeals.length)
     parts.push(
@@ -439,7 +506,15 @@ export async function POST(req) {
       )}. La dosis habitual de creatina es 3–5 g/día. Podés comentar la adherencia y el aporte de la proteína, pero no recomiendes empezar suplementos ni des indicaciones médicas.`
     );
   }
-  const sys = parts.join("\n");
+  const sys = parts
+    .concat(
+      features.macros
+        ? []
+        : [
+            "RECORDÁ (plan Free): la respuesta visible no menciona proteína, carbohidratos, carbos ni grasas; solo calorías, porciones y hábitos. La línea ESTIMACIÓN va aparte y no se muestra.",
+          ]
+    )
+    .join("\n");
 
   let text;
   try {
@@ -454,6 +529,18 @@ export async function POST(req) {
   // Burbuja visible + tarjetas estructuradas (comida y peso). El parseo vive
   // en lib/chatParse.js: tolera markdown, claves en español y coma decimal.
   const parsed = parseAssistantText(text);
+  // Free: el modelo a veces igual nombra macros en el texto (aunque la tarjeta
+  // los oculte). Solo se interviene cuando hubo una ESTIMACIÓN (comida
+  // registrada): en recomendaciones o charla la respuesta se conserva, si no
+  // el usuario perdía el consejo y recibía un texto sin sentido.
+  if (
+    !features.macros &&
+    parsed.estimate &&
+    /\b(prote[íi]nas?|carbohidratos?|carbos|grasas?)\b/i.test(parsed.reply)
+  ) {
+    parsed.reply =
+      "Estimé las calorías de tu comida. El desglose de macros es parte de Pro.";
+  }
   // Si el modelo no emitió la línea PESO, la tarjeta se arma desde el mensaje
   // del usuario: no dependemos de que el modelo obedezca al pie de la letra.
   const weight =

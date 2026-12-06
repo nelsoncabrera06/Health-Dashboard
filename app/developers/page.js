@@ -291,8 +291,9 @@ export default function DevelopersPage() {
               <div className="dev-card">
                 <h3>Plan free</h3>
                 <p>
-                  1 key activa y 1.000 pedidos por día. Revocar o eliminar una key libera
-                  el lugar; los planes con más keys están previstos.
+                  1 key activa y 100 pedidos por día. El plan Pro suma 3 keys y
+                  5.000 pedidos por día. Revocar o eliminar una key libera el
+                  lugar.
                 </p>
               </div>
               <div className="dev-card">

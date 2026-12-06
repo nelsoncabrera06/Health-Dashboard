@@ -57,7 +57,7 @@ log meals for you.
 - **REST API** under `/api/v1/*` for scripts and `curl`.
 - **Per-user API keys** with scopes (`health:read`, `meals:write`, `weights:write`,
   `workouts:write`), an expiry of 90 days / 6 months / 1 year, and a free tier of 1 active key
-  and 1,000 requests per day.
+  and 100 requests per day (Pro: 3 keys and 5,000 requests per day).
 - The API does **not** estimate macros: the agent sends them and the server validates and stores.
 - Full details: **[docs/API.md](docs/API.md)**.
 

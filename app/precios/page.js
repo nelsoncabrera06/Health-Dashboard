@@ -156,11 +156,11 @@ export default function PreciosPage() {
           </div>
           <div className="pr-wrap">
             <p className="pr-plans-note">
-              Precios en pesos argentinos. Hoy no se cobra: el primer grupo
-              entra gratis.
+              Precios en pesos argentinos. Los límites de Free ya se aplican:
+              calorías y peso, 10 mensajes de chat por día.
               <br />
-              Etapa de fundadores: por ahora todos usan el producto completo.
-              Los límites de Free y Pro se activan al abrir el cobro.
+              Etapa de fundadores: Pro gratis 6 meses. El cobro se habilita al
+              terminar esa etapa.
             </p>
           </div>
         </section>
