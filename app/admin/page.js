@@ -225,7 +225,7 @@ export default function AdminPage() {
   }, [user, token]);
 
   useEffect(() => {
-    if (ready && !user) router.replace("/");
+    if (ready && !user) router.replace("/?login=1");
   }, [ready, user, router]);
   useEffect(() => {
     load();

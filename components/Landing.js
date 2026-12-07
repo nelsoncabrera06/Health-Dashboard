@@ -71,6 +71,20 @@ export default function Landing() {
     setAuthOpen(true);
   };
 
+  // Llegada desde una página privada sin sesión (/dashboard → /?login=1):
+  // abrimos el modal de login directo para no hacer buscar el botón. Se lee de
+  // `window` (no useSearchParams) para no forzar un Suspense en la home
+  // estática. Después se limpia el query: un refresh no reabre el modal.
+  useEffect(() => {
+    if (!ready || user) return;
+    const mode = new URLSearchParams(window.location.search).get("login");
+    if (!mode) return;
+    openAuth(mode === "register" ? "register" : "login");
+    window.history.replaceState({}, "", window.location.pathname);
+    // `openAuth` es estable en la práctica y no depende de props/estado.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, user]);
+
   const closeMenu = () => setMenuOpen(false);
 
   const handleDemo = async () => {

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useAuth } from "../../components/AuthContext";
 import { getSupabase } from "../../lib/supabaseClient";
 import "./billing.css";
@@ -36,6 +37,7 @@ function PlanRow({ label, children }) {
 
 export default function BillingPage() {
   const { user, ready, signOut } = useAuth();
+  const router = useRouter();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -73,6 +75,12 @@ export default function BillingPage() {
   useEffect(() => {
     if (ready && user) load();
   }, [ready, user, load]);
+
+  // Sin sesión, al inicio con el login abierto (antes quedaba en "Cargando…").
+  useEffect(() => {
+    if (!ready || user) return;
+    router.replace("/?login=1");
+  }, [ready, user, router]);
 
   const copy = async (value, key) => {
     try {

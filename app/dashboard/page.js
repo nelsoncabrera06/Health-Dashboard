@@ -10,7 +10,6 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "../../components/AuthContext";
-import AuthModal from "../../components/AuthModal";
 import { getSupabase } from "../../lib/supabaseClient";
 import {
   addMeal,
@@ -284,7 +283,6 @@ function Dashboard() {
   // La demo es una cuenta compartida: sus registros no van a Supabase, van al
   // sandbox del navegador (lib/demoSandbox.js). El seed de la DB es de lectura.
   const isDemo = user?.role === "demo";
-  const [modalOpen, setModalOpen] = useState(false);
   const [targets, setTargets] = useState(null);
   const [profile, setProfile] = useState(null);
   // Plan efectivo para el gating de UI. La demo ve el producto completo (Pro)
@@ -388,6 +386,15 @@ function Dashboard() {
       router.replace("/dashboard");
     }
   }, [ready, user, viewAsId, router]);
+
+  // Sin sesión no hay nada que hacer acá: se manda derecho al inicio, donde
+  // está el login. Antes se mostraba una tarjeta "Necesitás iniciar sesión"
+  // que solo duplicaba lo que ya hace el landing. `?login=1` abre el modal de
+  // sesión directo para no tener que buscarlo.
+  useEffect(() => {
+    if (!ready || user) return;
+    router.replace("/?login=1");
+  }, [ready, user, router]);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -681,20 +688,7 @@ function Dashboard() {
   if (!user) {
     return (
       <main className="dash">
-        <div className="card">
-          <h2>Necesitás iniciar sesión</h2>
-          <p className="muted">El dashboard es solo para usuarios registrados.</p>
-          <br />
-          <div className="btn-row" style={{ justifyContent: "flex-start" }}>
-            <button className="btn" onClick={() => setModalOpen(true)}>
-              Entrar / Crear cuenta
-            </button>
-            <Link className="btn btn-secondary" href="/">
-              ← Volver al inicio
-            </Link>
-          </div>
-        </div>
-        <AuthModal open={modalOpen} onClose={() => setModalOpen(false)} />
+        <p className="muted">Te estamos llevando al inicio…</p>
       </main>
     );
   }
